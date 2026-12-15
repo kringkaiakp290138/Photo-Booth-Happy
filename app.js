@@ -29,6 +29,7 @@
   /* ================= สถานะ ================= */
   const st = { format: null, theme: PB.THEMES[0].id, scene: PB.THEMES[0].scenes[0], shots: [], composed: null, final: null, uploadId: null, galleryDone: false, shooting: false, retake: null, frameIdx: 0 };
   const LAYOUT = {
+    strip2: { w: 600, h: 1800, head: 200, foot: 130, gap: 22, m: 30, n: 2 },
     strip3: { w: 600, h: 1800, head: 200, foot: 130, gap: 22, m: 30, n: 3 },
     strip4: { w: 600, h: 1800, head: 200, foot: 130, gap: 22, m: 30, n: 4 },
     single: { w: 1200, h: 1800, head: 340, foot: 300, m: 60, n: 1 }
@@ -44,7 +45,7 @@
   const mk = function (w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
   /* ===== กรอบที่ออกแบบเอง: ไฟล์ในโฟลเดอร์ frames/ ชื่อ <รูปแบบ>-<เลขที่>.png เช่น strip3-1.png ===== */
-  const FRAME_MAX = 6, frames = { strip3: [], strip4: [], single: [] };
+  const FRAME_MAX = 6, frames = { strip2: [], strip3: [], strip4: [], single: [] };
   let framesP = null;
   function loadFrames() {
     if (framesP) return framesP;
