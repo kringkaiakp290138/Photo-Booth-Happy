@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>รับรูปจาก Photo Booth</title>
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; min-height: 100vh; background: #10132b; color: #fff; font-family: 'Kanit','Sarabun','Noto Sans Thai',Tahoma,sans-serif; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 20px 14px 40px; text-align: center; }
+  h1 { font-size: 24px; margin: 6px 0 0; }
+  img { max-width: min(92vw, 520px); width: auto; max-height: 72vh; border-radius: 10px; box-shadow: 0 10px 40px #0008; background: #fff; }
+  a.btn { display: inline-block; background: linear-gradient(135deg,#ff8a3d,#ff5d8f); color: #fff; text-decoration: none; font-size: 22px; font-weight: 600; padding: 16px 38px; border-radius: 999px; }
+  .note { color: #b9bde0; font-size: 15px; max-width: 460px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<h1 id="h">กำลังโหลดรูป…</h1>
+<img id="pic" alt="" hidden>
+<a id="dl" class="btn" hidden>💾 บันทึกรูป</a>
+<div class="note" id="note"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/firebase@13.5.1/firebase-app-compat.js" onerror="void 0"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@13.5.1/firebase-firestore-compat.js" onerror="void 0"></script>
+<script src="firebase-config.js"></script>
+<script src="common.js"></script>
+<script>
+(async function () {
+  const $ = function (s) { return document.querySelector(s); };
+  const id = new URLSearchParams(location.search).get('id');
+  function fail(msg) { $('#h').textContent = msg; $('#note').textContent = 'หากเพิ่งถ่ายรูป ลองสแกน QR ใหม่อีกครั้ง หรือถามครูผู้ดูแล'; }
+  if (!id) return fail('ไม่พบลิงก์รูป');
+  if (!PB.initFirebase()) return fail('ระบบยังไม่พร้อมใช้งาน');
+  try {
+    const d = await PB.db.collection(PB.COL.photos).doc(id).get();
+    if (!d.exists) return fail('ไม่พบรูปนี้ (อาจถูกลบแล้ว)');
+    const v = d.data();
+    if (v.expireAt && v.expireAt.toMillis() < Date.now()) return fail('รูปนี้หมดอายุแล้ว (เก็บไว้ 72 ชั่วโมง)');
+    $('#h').textContent = 'รูปของคุณพร้อมแล้ว 🎉';
+    const pic = $('#pic'); pic.src = v.dataUrl; pic.hidden = false;
+    const blob = await (await fetch(v.dataUrl)).blob();
+    const a = $('#dl'); a.href = URL.createObjectURL(blob); a.download = 'photobooth-' + id.slice(0, 6) + '.jpg'; a.hidden = false;
+    const left = v.expireAt ? Math.max(0, Math.round((v.expireAt.toMillis() - Date.now()) / 3600000)) : 72;
+    $('#note').textContent = 'กดปุ่มเพื่อบันทึกรูป ถ้าปุ่มไม่ทำงาน ให้แตะค้างที่รูปแล้วเลือก "บันทึกรูปภาพ" · รูปนี้จะถูกลบอัตโนมัติในอีกประมาณ ' + left + ' ชั่วโมง';
+  } catch (e) { fail('โหลดรูปไม่สำเร็จ'); console.warn(e); }
+})();
+</script>
+</body>
+</html>

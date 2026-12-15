@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>เครื่องปริ้นท์ · Photo Booth</title>
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #10132b; color: #fff; font-family: 'Kanit','Sarabun','Noto Sans Thai',Tahoma,sans-serif; padding: 18px; }
+  h1 { margin: 0 0 4px; font-size: 26px; }
+  .sub { color: #b9bde0; font-size: 16px; margin-bottom: 14px; line-height: 1.5; }
+  .bar { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
+  button { font-family: inherit; font-size: 18px; padding: 12px 20px; border-radius: 12px; border: 0; background: #ff8a3d; color: #fff; cursor: pointer; }
+  button.sec { background: #ffffff1f; border: 1px solid #ffffff40; }
+  #list { display: flex; flex-wrap: wrap; gap: 14px; }
+  .job { background: #ffffff14; border: 1px solid #ffffff30; border-radius: 14px; padding: 10px; width: 170px; text-align: center; }
+  .job img { width: 100%; max-height: 220px; object-fit: contain; background: #fff; border-radius: 6px; }
+  .job small { display: block; color: #b9bde0; margin: 6px 0; }
+  .job button { width: 100%; padding: 8px; font-size: 16px; margin-top: 4px; }
+  #printArea { display: none; }
+  @media print {
+    @page { size: 4in 6in; margin: 0; }
+    html, body { background: #fff !important; padding: 0; }
+    body > *:not(#printArea) { display: none !important; }
+    #printArea { display: flex !important; width: 4in; height: 6in; justify-content: center; align-items: stretch; }
+    #printArea img { display: block; height: 6in; }
+    #printArea img.strip { width: 2in; } #printArea img.single { width: 4in; }
+  }
+</style>
+</head>
+<body>
+<h1>🖨️ เครื่องปริ้นท์ Photo Booth</h1>
+<div class="sub">เปิดหน้านี้ไว้ที่คอมพิวเตอร์ที่ต่อเครื่องปริ้นท์ Canon (สาย USB) · งานที่ส่งมาจากแท็บเล็ตจะขึ้นด้านล่าง<br>
+ตั้งค่าในหน้าต่างพิมพ์: ขนาดกระดาษ 4×6 นิ้ว (หรือกระดาษโฟโต้ที่ใช้) · ระยะขอบ ไม่มี · สเกล 100%</div>
+<div class="bar">
+  <label><input type="checkbox" id="auto"> ปริ้นท์อัตโนมัติเมื่อมีงานใหม่</label>
+  <button id="printAll" class="sec">ปริ้นท์ทุกงานที่รอ</button>
+  <span id="state"></span>
+</div>
+<div id="list"></div>
+<div id="printArea"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/firebase@13.5.1/firebase-app-compat.js" onerror="void 0"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@13.5.1/firebase-firestore-compat.js" onerror="void 0"></script>
+<script src="firebase-config.js"></script>
+<script src="common.js"></script>
+<script>
+(function () {
+  const $ = function (s) { return document.querySelector(s); };
+  if (!PB.initFirebase()) { $('#state').textContent = 'ยังไม่ได้ตั้งค่า Firebase (ดูคู่มือ)'; return; }
+  PB.cleanup().catch(function () {}); setInterval(function () { PB.cleanup().catch(function () {}); }, 3600000);
+
+  let jobs = [], working = false, seen = {}, initial = true;
+  const photoCache = {};
+  async function photoOf(id) {
+    if (photoCache[id]) return photoCache[id];
+    const d = await PB.db.collection(PB.COL.photos).doc(id).get();
+    if (!d.exists) throw new Error('ไม่พบรูป');
+    return (photoCache[id] = d.data());
+  }
+  function render() {
+    const l = $('#list'); l.innerHTML = '';
+    $('#state').textContent = jobs.length ? 'รอปริ้นท์ ' + jobs.length + ' งาน' : 'ไม่มีงานรอ';
+    jobs.forEach(function (j) {
+      const el = document.createElement('div'); el.className = 'job';
+      el.innerHTML = '<img alt=""><small>' + (j.kind === 'single' ? 'รูปเดียว' : 'แถบรูป') + '</small><button>ปริ้นท์</button><button class="sec">ข้ามงานนี้</button>';
+      l.appendChild(el);
+      photoOf(j.photoId).then(function (p) { el.querySelector('img').src = p.dataUrl; }).catch(function () { el.querySelector('small').textContent = 'รูปหมดอายุ/ไม่พบ'; });
+      const [bp, bs] = el.querySelectorAll('button');
+      bp.onclick = function () { printJob(j); };
+      bs.onclick = function () { mark(j, 'skipped'); };
+    });
+  }
+  function mark(j, status) { return PB.db.collection(PB.COL.print).doc(j.id).update({ status: status, printedAt: PB.nowTs() }).catch(function (e) { console.warn(e); }); }
+  async function printJob(j) {
+    if (working) return; working = true;
+    try {
+      const p = await photoOf(j.photoId), pa = $('#printArea'); pa.innerHTML = '';
+      for (let i = 0; i < (j.kind === 'single' ? 1 : 2); i++) { const im = new Image(); im.className = j.kind === 'single' ? 'single' : 'strip'; im.src = p.dataUrl; pa.appendChild(im); }
+      await Promise.all(Array.from(pa.children).map(function (im) { return im.decode().catch(function () {}); }));
+      window.print();
+      await mark(j, 'printed');
+    } catch (e) { console.warn(e); await mark(j, 'error'); }
+    finally { $('#printArea').innerHTML = ''; working = false; }
+  }
+  async function drain() { // ปริ้นท์ทีละงาน
+    for (const j of jobs.slice()) { if ($('#auto').checked) await printJob(j); }
+  }
+  $('#printAll').onclick = async function () { for (const j of jobs.slice()) await printJob(j); };
+
+  PB.db.collection(PB.COL.print).where('status', '==', 'queued').onSnapshot(function (snap) {
+    const now = Date.now();
+    jobs = snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); })
+      .filter(function (j) { return !j.expireAt || j.expireAt.toMillis() > now; })
+      .sort(function (a, b) { return (a.createdAt ? a.createdAt.toMillis() : 0) - (b.createdAt ? b.createdAt.toMillis() : 0); });
+    render();
+    const fresh = jobs.filter(function (j) { return !seen[j.id]; });
+    jobs.forEach(function (j) { seen[j.id] = true; });
+    if (!initial && fresh.length && $('#auto').checked) drain();
+    initial = false;
+  }, function (e) { $('#state').textContent = 'อ่านคิวไม่ได้: ' + (e.code || e.message); });
+})();
+</script>
+</body>
+</html>

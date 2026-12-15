@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>แกลเลอรี · Photo Booth</title>
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: radial-gradient(120% 100% at 50% 0%, #1d2150, #10132b 70%); color: #fff; font-family: 'Kanit','Sarabun','Noto Sans Thai',Tahoma,sans-serif; }
+  #wrap { display: flex; flex-direction: column; height: 100%; padding: 14px 18px; gap: 12px; }
+  header { text-align: center; }
+  h1 { margin: 0; font-size: clamp(22px, 3.6vw, 48px); }
+  h2 { margin: 2px 0 0; font-size: clamp(14px, 1.8vw, 24px); color: #b9bde0; font-weight: 400; }
+  #body { flex: 1; min-height: 0; display: flex; gap: 18px; }
+  #spot { flex: 0 0 38%; display: flex; align-items: center; justify-content: center; min-width: 0; }
+  #spot img { max-width: 100%; max-height: 100%; border-radius: 12px; box-shadow: 0 18px 60px #000a; animation: pop .6s ease; background: #fff; }
+  @keyframes pop { from { opacity: 0; transform: scale(.92) rotate(-1.5deg); } to { opacity: 1; transform: none; } }
+  #grid { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 12px; align-content: flex-start; justify-content: center; overflow: hidden; }
+  #grid img { height: min(30vh, 260px); border-radius: 8px; box-shadow: 0 6px 20px #0007; background: #fff; }
+  #grid img.new { animation: pop .6s ease; }
+  #msg { text-align: center; color: #b9bde0; font-size: 22px; margin: auto; }
+  @media (max-aspect-ratio: 1/1) { #body { flex-direction: column; } #spot { flex: 0 0 46%; } }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <header><h1 id="t1">Photo Booth</h1><h2 id="t2"></h2></header>
+  <div id="body">
+    <div id="spot"></div>
+    <div id="grid"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/firebase@13.5.1/firebase-app-compat.js" onerror="void 0"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@13.5.1/firebase-firestore-compat.js" onerror="void 0"></script>
+<script src="firebase-config.js"></script>
+<script src="common.js"></script>
+<script>
+(function () {
+  const $ = function (s) { return document.querySelector(s); };
+  let t1 = 'วันแห่งความสำเร็จ (ปัจฉิมนิเทศ)', t2 = 'ระดับชั้นมัธยมศึกษาปีที่ 3 ปีการศึกษา 2569';
+  try { const s = JSON.parse(localStorage.getItem('pb_settings') || '{}'); if (s.title1) t1 = s.title1; if (s.title2 !== undefined) t2 = s.title2; } catch (e) { /* ใช้ค่าตั้งต้น */ }
+  $('#t1').textContent = t1; $('#t2').textContent = t2;
+
+  if (!PB.initFirebase()) { $('#grid').innerHTML = '<div id="msg">ยังไม่ได้ตั้งค่า Firebase (ดูคู่มือ)</div>'; return; }
+  PB.cleanup().catch(function () {}); setInterval(function () { PB.cleanup().catch(function () {}); }, 3600000);
+
+  let items = [], first = true, spotI = 0, hold = 0;
+  function showSpot(i) {
+    if (!items.length) return;
+    spotI = ((i % items.length) + items.length) % items.length;
+    const im = new Image(); im.src = items[spotI].thumb; $('#spot').innerHTML = ''; $('#spot').appendChild(im);
+  }
+  function render(newIds) {
+    const g = $('#grid'); g.innerHTML = '';
+    if (!items.length) { g.innerHTML = '<div id="msg">รอรูปแรกอยู่… 📸</div>'; $('#spot').innerHTML = ''; return; }
+    items.forEach(function (it) { const im = new Image(); im.src = it.thumb; if (newIds && newIds.indexOf(it.id) >= 0) im.className = 'new'; g.appendChild(im); });
+  }
+  PB.db.collection(PB.COL.gallery).orderBy('createdAt', 'desc').limit(60).onSnapshot(function (snap) {
+    const now = Date.now(), added = [];
+    items = snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); })
+      .filter(function (v) { return !v.expireAt || v.expireAt.toMillis() > now; });
+    if (!first) snap.docChanges().forEach(function (c) { if (c.type === 'added') added.push(c.doc.id); });
+    first = false; render(added);
+    if (added.length) { showSpot(0); hold = Date.now() + 10000; } else if (!$('#spot').firstChild) showSpot(0);
+  }, function (e) { $('#grid').innerHTML = '<div id="msg">เปิดแกลเลอรีไม่ได้: ' + (e.code || e.message) + '</div>'; });
+
+  setInterval(function () { if (Date.now() > hold) showSpot(spotI + 1); }, 6000);
+})();
+</script>
+</body>
+</html>

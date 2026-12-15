@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Photo Booth · วันแห่งความสำเร็จ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600;700&family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <div id="topbar">
+    <div id="adminHot" title=""></div>
+    <div class="row">
+      <button id="btnHome" class="ghost" hidden>↺ เริ่มใหม่</button>
+      <button id="btnFull" class="ghost" title="เต็มจอ">⛶</button>
+    </div>
+  </div>
+
+  <main>
+    <!-- 1 หน้าเริ่มต้น -->
+    <section id="s-start" class="screen active">
+      <img id="logoShow" alt="" hidden>
+      <h1 id="tTitle1"></h1>
+      <h2 id="tTitle2"></h2>
+      <button id="btnStart" class="big pulse">📸 แตะเพื่อเริ่มถ่ายภาพ</button>
+      <div class="sub" id="tFooter"></div>
+    </section>
+
+    <!-- 2 เลือกรูปแบบ -->
+    <section id="s-format" class="screen">
+      <h3>เลือกรูปแบบภาพ</h3>
+      <div class="cards">
+        <button class="card" data-fmt="strip3"><div class="mini s3"><i></i><i></i><i></i></div>แถบรูป 3 ช็อต<small>ถ่าย 3 ครั้ง</small></button>
+        <button class="card" data-fmt="strip4"><div class="mini s4"><i></i><i></i><i></i><i></i></div>แถบรูป 4 ช็อต<small>ถ่าย 4 ครั้ง</small></button>
+        <button class="card" data-fmt="single"><div class="mini one"><i></i></div>รูปเดียวใส่กรอบ<small>ถ่าย 1 ครั้ง</small></button>
+      </div>
+      <div class="row"><button class="btn" data-go="s-start">← กลับ</button></div>
+    </section>
+
+    <!-- 3 เลือกธีม + ฉาก -->
+    <section id="s-theme" class="screen">
+      <h3>เลือกธีมกรอบภาพ</h3>
+      <div class="cards" id="themeCards"></div>
+      <h3 style="margin-top:6px">เลือกฉากหลัง</h3>
+      <div class="scenes" id="sceneCards"></div>
+      <div class="note" id="sceneNote">ระบบจะตัดตัวคุณออกจากฉากจริง แล้วใส่ฉากที่เลือกให้หลังถ่ายเสร็จ</div>
+      <div class="row">
+        <button class="btn" data-go="s-format">← กลับ</button>
+        <button class="big" id="btnToShoot" style="padding:14px 38px">เริ่มถ่าย →</button>
+      </div>
+    </section>
+
+    <!-- 4 ถ่ายภาพ -->
+    <section id="s-shoot" class="screen">
+      <div class="camwrap" id="camwrap">
+        <video id="cam" playsinline muted autoplay></video>
+        <div id="count"></div>
+        <div id="camErr">
+          <div id="camErrMsg"></div>
+          <button class="btn primary" id="btnCamRetry">ลองเปิดกล้องอีกครั้ง</button>
+        </div>
+      </div>
+      <div class="thumbs" id="thumbs"></div>
+      <div class="sub" id="shootHint">เตรียมท่า แล้วกดปุ่มเริ่มนับถอยหลัง</div>
+      <div class="row">
+        <button class="btn" data-go="s-theme" id="btnShootBack">← กลับ</button>
+        <button class="big" id="btnShoot" style="padding:14px 38px">▶ เริ่มนับถอยหลัง</button>
+      </div>
+    </section>
+
+    <!-- 5 ตรวจรูป -->
+    <section id="s-review" class="screen">
+      <h3>ตรวจรูปก่อนใช้งาน</h3>
+      <div class="split">
+        <div class="viewbox" id="reviewView"></div>
+        <div class="side">
+          <div class="sub">แตะช็อตที่อยากถ่ายใหม่</div>
+          <div class="retakes" id="retakes"></div>
+          <button class="btn" id="btnRetakeAll">↺ ถ่ายใหม่ทั้งหมด</button>
+          <button class="big" id="btnUse" style="padding:14px 20px;font-size:26px">✓ ใช้ภาพนี้</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6 ผลลัพธ์ -->
+    <section id="s-result" class="screen">
+      <h3>เสร็จแล้ว! 🎉 เลือกวิธีรับรูป</h3>
+      <div class="split">
+        <div class="viewbox" id="resultView"></div>
+        <div class="side">
+          <div class="actions">
+            <button class="btn" id="aSave"><span class="ic">💾</span>บันทึกลงเครื่อง</button>
+            <button class="btn" id="aQr"><span class="ic">📱</span>QR ดาวน์โหลด</button>
+            <button class="btn" id="aPrint"><span class="ic">🖨️</span>ปริ้นท์</button>
+            <button class="btn" id="aGallery"><span class="ic">🖼️</span>ขึ้นจอแกลเลอรี</button>
+          </div>
+          <button class="big" id="btnAgain" style="padding:14px 20px;font-size:24px">ถ่ายอีกครั้ง</button>
+          <div class="note">รูปที่ส่งขึ้นระบบจะถูกลบอัตโนมัติภายใน 72 ชั่วโมง</div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- หน้าต่างย่อย -->
+<div class="modal" id="qrModal"><div class="panel center">
+  <h3>สแกน QR เพื่อรับรูป</h3>
+  <div id="qrBox"><img id="qrImg" alt="QR"></div>
+  <div id="qrUrl"></div>
+  <div class="note" id="qrWarn"></div>
+  <button class="btn primary" data-close="qrModal">ปิด</button>
+</div></div>
+
+<div class="modal" id="pinModal"><div class="panel">
+  <h3>เมนูครู</h3>
+  <label>รหัสผ่าน<input type="password" id="pinInput" inputmode="numeric" autocomplete="off"></label>
+  <div class="row"><button class="btn" data-close="pinModal">ยกเลิก</button><button class="btn primary" id="pinOk">เข้าสู่ระบบ</button></div>
+</div></div>
+
+<div class="modal" id="adminModal"><div class="panel">
+  <h3>ตั้งค่า (เมนูครู)</h3>
+  <label>ชื่องาน (บรรทัดที่ 1)<input type="text" id="setTitle1"></label>
+  <label>รายละเอียด (บรรทัดที่ 2)<input type="text" id="setTitle2"></label>
+  <label>ข้อความท้ายกรอบ<input type="text" id="setFooter"></label>
+  <label>โลโก้ (เลือกรูปจากเครื่อง)<input type="file" id="setLogo" accept="image/*"></label>
+  <div class="row" style="justify-content:flex-start"><img id="setLogoPrev" alt="" style="max-height:60px;background:#fff;border-radius:8px" hidden><button class="btn" id="btnLogoClear" type="button">ลบโลโก้</button></div>
+  <label>นับถอยหลัง (วินาที)<input type="number" id="setCount" min="1" max="10"></label>
+  <label>กลับหน้าแรกเองเมื่อไม่มีใครแตะ (วินาที)<input type="number" id="setIdle" min="30" max="900"></label>
+  <label class="chk"><input type="checkbox" id="setMirror"> กลับด้านภาพแบบกระจก (เหมือนส่องกระจก)</label>
+  <label>วิธีปริ้นท์
+    <select id="setPrint">
+      <option value="auto">อัตโนมัติ (PC ปริ้นท์เครื่องนี้ / แท็บเล็ตส่งคิวไปที่ PC)</option>
+      <option value="local">ปริ้นท์จากเครื่องนี้เสมอ</option>
+      <option value="queue">ส่งคิวไปเครื่อง PC (เปิด print.html)</option>
+    </select></label>
+  <label>ที่อยู่เว็บสำหรับ QR (เว้นว่างถ้าเปิดจากเว็บจริงอยู่แล้ว)<input type="text" id="setBase" placeholder="https://ชื่อผู้ใช้.github.io/ชื่อรีโป/"></label>
+  <label>รหัสผ่านเมนูครู<input type="text" id="setPin"></label>
+  <div class="note" id="fbState"></div>
+  <div class="row"><button class="btn" id="btnCleanup">ลบรูปหมดอายุตอนนี้</button><button class="btn" data-close="adminModal">ปิด</button><button class="btn primary" id="btnSaveSet">บันทึก</button></div>
+</div></div>
+
+<div class="modal" id="busy"><div class="panel center"><div class="spin"></div><div id="busyMsg">กำลังทำงาน…</div></div></div>
+<div id="toast"></div>
+<div id="flash"></div>
+<div id="printArea"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/firebase@13.5.1/firebase-app-compat.js" onerror="void 0"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@13.5.1/firebase-firestore-compat.js" onerror="void 0"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js" onerror="void 0"></script>
+<script src="firebase-config.js"></script>
+<script src="common.js"></script>
+<script src="scenes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
