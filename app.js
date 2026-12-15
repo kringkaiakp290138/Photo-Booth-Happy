@@ -27,7 +27,7 @@
   }
 
   /* ================= สถานะ ================= */
-  const st = { format: null, theme: PB.THEMES[0].id, scene: PB.THEMES[0].scenes[0], shots: [], composed: null, final: null, uploadId: null, galleryDone: false, shooting: false, retake: null };
+  const st = { format: null, theme: PB.THEMES[0].id, scene: PB.THEMES[0].scenes[0], shots: [], composed: null, final: null, uploadId: null, galleryDone: false, shooting: false, retake: null, frameIdx: 0 };
   const LAYOUT = {
     strip3: { w: 600, h: 1800, head: 200, foot: 130, gap: 22, m: 30, n: 3 },
     strip4: { w: 600, h: 1800, head: 200, foot: 130, gap: 22, m: 30, n: 4 },
@@ -42,6 +42,34 @@
   }
   const themeOf = function (id) { return PB.THEMES.filter(function (t) { return t.id === id; })[0] || PB.THEMES[0]; };
   const mk = function (w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+
+  /* ===== กรอบที่ออกแบบเอง: ไฟล์ในโฟลเดอร์ frames/ ชื่อ <รูปแบบ>-<เลขที่>.png เช่น strip3-1.png ===== */
+  const FRAME_MAX = 6, frames = { strip3: [], strip4: [], single: [] };
+  let framesP = null;
+  function loadFrames() {
+    if (framesP) return framesP;
+    framesP = Promise.all(Object.keys(frames).map(function (fmt) {
+      const tries = [];
+      for (let i = 1; i <= FRAME_MAX; i++) tries.push(new Promise(function (res) {
+        const im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { res(null); }; im.src = 'frames/' + fmt + '-' + i + '.png';
+      }));
+      return Promise.all(tries).then(function (a) { frames[fmt] = a.filter(Boolean); });
+    }));
+    return framesP;
+  }
+  const customFrame = function () { const a = frames[st.format] || []; return a.length ? a[Math.min(st.frameIdx || 0, a.length - 1)] : null; };
+  function frameIssue(im, fmt) { // ตรวจขนาดไฟล์ และช่องรูปต้องโปร่งใส
+    const L = LAYOUT[fmt], sl = slotsOf(fmt);
+    if (im.naturalWidth !== L.w || im.naturalHeight !== L.h) return 'ขนาด ' + im.naturalWidth + '×' + im.naturalHeight + ' (ควร ' + L.w + '×' + L.h + ')';
+    try {
+      const c = mk(L.w, L.h), x = c.getContext('2d'); x.drawImage(im, 0, 0);
+      for (let i = 0; i < sl.length; i++) {
+        const r = sl[i];
+        if (x.getImageData(Math.round(r.x + r.w / 2), Math.round(r.y + r.h / 2), 1, 1).data[3] > 200) return 'ช่องรูปยังไม่โปร่งใส';
+      }
+    } catch (e) { /* ตรวจไม่ได้ ข้าม */ }
+    return '';
+  }
 
   /* ================= ทั่วไป: หน้าจอ, toast, busy ================= */
   let toastT = 0;
@@ -75,25 +103,46 @@
   }
 
   /* ================= 2 รูปแบบ ================= */
-  function chooseFormat(fmt) { st.format = fmt; show('s-theme'); }
+  function chooseFormat(fmt) { st.format = fmt; st.frameIdx = 0; show('s-theme'); }
 
   /* ================= 3 ธีม + ฉาก ================= */
-  function enterTheme() {
-    const box = $('#themeCards'); box.innerHTML = '';
-    PB.THEMES.forEach(function (t) {
-      const b = document.createElement('button'); b.className = 'card' + (t.id === st.theme ? ' sel' : ''); b.dataset.theme = t.id;
-      b.innerHTML = '<div class="themeprev" style="--tc:' + t.frame.border + '"><b style="background:' + t.frame.headBg + '"></b><b style="background:' + t.frame.bg + '"></b><b style="background:' + t.frame.accent + '"></b></div>' + t.name + '<small>' + t.desc + '</small>';
-      b.onclick = function () { st.theme = t.id; st.scene = t.scenes[0]; enterTheme(); };
-      box.appendChild(b);
-    });
-    const th = themeOf(st.theme);
-    document.documentElement.style.setProperty('--a', th.ui[0]);
+  function enterTheme() { loadFrames().then(renderTheme); }
+  function renderTheme() {
+    const cf = frames[st.format] || [], box = $('#themeCards'), title = document.querySelector('#s-theme h3');
+    box.innerHTML = '';
+    let sceneIds;
+    if (cf.length) { // มีกรอบที่ออกแบบเอง → ใช้แทนธีมเดิม
+      title.textContent = 'เลือกกรอบภาพ';
+      if (st.frameIdx >= cf.length) st.frameIdx = 0;
+      cf.forEach(function (im, i) {
+        if (im._issue === undefined) im._issue = frameIssue(im, st.format);
+        const b = document.createElement('button'); b.className = 'card' + (i === st.frameIdx ? ' sel' : '');
+        const p = document.createElement('img'); p.className = 'frameprev'; p.src = im.src; p.alt = '';
+        b.appendChild(p); b.appendChild(document.createTextNode('กรอบ ' + (i + 1)));
+        if (im._issue) { const w = document.createElement('small'); w.style.color = '#ffb36b'; w.textContent = '⚠ ' + im._issue; b.appendChild(w); }
+        b.onclick = function () { st.frameIdx = i; renderTheme(); };
+        box.appendChild(b);
+      });
+      document.documentElement.style.setProperty('--a', '#ff8a3d');
+      sceneIds = Object.keys(PB.SCENES).filter(function (id) { return id !== 'none'; }).concat(['none']);
+    } else {
+      title.textContent = 'เลือกธีมกรอบภาพ';
+      PB.THEMES.forEach(function (t) {
+        const b = document.createElement('button'); b.className = 'card' + (t.id === st.theme ? ' sel' : ''); b.dataset.theme = t.id;
+        b.innerHTML = '<div class="themeprev" style="--tc:' + t.frame.border + '"><b style="background:' + t.frame.headBg + '"></b><b style="background:' + t.frame.bg + '"></b><b style="background:' + t.frame.accent + '"></b></div>' + t.name + '<small>' + t.desc + '</small>';
+        b.onclick = function () { st.theme = t.id; st.scene = t.scenes[0]; renderTheme(); };
+        box.appendChild(b);
+      });
+      const th = themeOf(st.theme);
+      document.documentElement.style.setProperty('--a', th.ui[0]);
+      sceneIds = th.scenes.concat(['none']);
+    }
     const sc = $('#sceneCards'); sc.innerHTML = '';
-    th.scenes.concat(['none']).forEach(function (id) {
+    sceneIds.forEach(function (id) {
       const b = document.createElement('button'); b.className = 'scene' + (id === st.scene ? ' sel' : '');
       if (id === 'none') b.innerHTML = '<div class="noscene">📷</div>' + PB.SCENES.none.name;
       else { const c = mk(160, 120); PB.drawScene(id, c.getContext('2d'), 0, 0, 160, 120); b.appendChild(c); b.appendChild(document.createTextNode(PB.SCENES[id].name)); }
-      b.onclick = function () { st.scene = id; enterTheme(); };
+      b.onclick = function () { st.scene = id; renderTheme(); };
       sc.appendChild(b);
     });
     $('#sceneNote').style.visibility = st.scene === 'none' ? 'hidden' : 'visible';
@@ -337,8 +386,8 @@
   async function compose() {
     await ensureFonts();
     const L = LAYOUT[st.format], th = themeOf(st.theme), sl = slotsOf(st.format);
-    const c = mk(L.w, L.h), x = c.getContext('2d');
-    drawFrameBase(x, th, L, st.format, sl);
+    const c = mk(L.w, L.h), x = c.getContext('2d'), cf = customFrame();
+    if (cf) { x.fillStyle = '#fff'; x.fillRect(0, 0, L.w, L.h); } else drawFrameBase(x, th, L, st.format, sl);
     sl.forEach(function (r, i) {
       const s = st.shots[i];
       x.save(); x.beginPath(); x.rect(r.x, r.y, r.w, r.h); x.clip();
@@ -346,8 +395,9 @@
       else if (st.scene !== 'none' && s.cut) { PB.drawScene(st.scene, x, r.x, r.y, r.w, r.h); x.drawImage(s.cut, r.x, r.y, r.w, r.h); }
       else x.drawImage(s.raw, r.x, r.y, r.w, r.h);
       x.restore();
-      drawSlotBorder(x, th, r, st.format);
+      if (!cf) drawSlotBorder(x, th, r, st.format);
     });
+    if (cf) x.drawImage(cf, 0, 0, L.w, L.h); // กรอบทับบนรูปถ่าย
     return c;
   }
 
@@ -466,7 +516,7 @@
   /* ================= เริ่มใหม่ / ไม่มีใครใช้งาน ================= */
   function resetAll() {
     st.format = null; st.shots = []; st.composed = null; st.final = null; st.uploadId = null; st.galleryDone = false; st.retake = null; st.shooting = false;
-    st.theme = PB.THEMES[0].id; st.scene = PB.THEMES[0].scenes[0];
+    st.theme = PB.THEMES[0].id; st.scene = PB.THEMES[0].scenes[0]; st.frameIdx = 0;
     document.documentElement.style.setProperty('--a', '#ff8a3d');
     ['qrModal', 'pinModal', 'adminModal', 'busy'].forEach(closeModal);
     stopCamera(); show('s-start');
