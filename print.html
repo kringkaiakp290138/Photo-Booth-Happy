@@ -25,7 +25,7 @@
     body > *:not(#printArea) { display: none !important; }
     #printArea { display: flex !important; width: 4in; height: 6in; justify-content: center; align-items: stretch; }
     #printArea img { display: block; height: 6in; }
-    #printArea img.strip { width: 2in; } #printArea img.single { width: 4in; }
+    #printArea img.strip { width: 2in; } #printArea img.single { width: 4in; } #printArea img.wide { width: 4in; object-fit: contain; }
   }
 </style>
 </head>
@@ -77,7 +77,7 @@
     if (working) return; working = true;
     try {
       const p = await photoOf(j.photoId), pa = $('#printArea'); pa.innerHTML = '';
-      for (let i = 0; i < (j.kind === 'single' ? 1 : 2); i++) { const im = new Image(); im.className = j.kind === 'single' ? 'single' : 'strip'; im.src = p.dataUrl; pa.appendChild(im); }
+      const one = j.kind === 'single' || j.kind === 'strip2'; for (let i = 0; i < (one ? 1 : 2); i++) { const im = new Image(); im.className = j.kind === 'single' ? 'single' : (one ? 'wide' : 'strip'); im.src = p.dataUrl; pa.appendChild(im); }
       await Promise.all(Array.from(pa.children).map(function (im) { return im.decode().catch(function () {}); }));
       window.print();
       await mark(j, 'printed');

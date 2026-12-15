@@ -105,4 +105,5 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
   #printArea img { display: block; height: 6in; }
   #printArea img.strip { width: 2in; }
   #printArea img.single { width: 4in; }
+  #printArea img.wide { width: 4in; object-fit: contain; }
 }

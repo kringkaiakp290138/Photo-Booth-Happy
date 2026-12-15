@@ -29,12 +29,14 @@
   /* ================= สถานะ ================= */
   const st = { format: null, theme: PB.THEMES[0].id, scene: PB.THEMES[0].scenes[0], shots: [], composed: null, final: null, uploadId: null, galleryDone: false, shooting: false, retake: null, frameIdx: 0 };
   const LAYOUT = {
-    strip2: { w: 600, h: 1800, head: 200, foot: 130, gap: 22, m: 30, n: 2 },
+    strip2: { w: 946, h: 1663, head: 230, foot: 190, gap: 36, m: 60, n: 2 }, // สัดส่วน 9:16 พิมพ์ 1 ชุดต่อแผ่น 4x6
     strip3: { w: 600, h: 1800, head: 200, foot: 130, gap: 22, m: 30, n: 3 },
     strip4: { w: 600, h: 1800, head: 200, foot: 130, gap: 22, m: 30, n: 4 },
     single: { w: 1200, h: 1800, head: 340, foot: 300, m: 60, n: 1 }
   };
   function slotsOf(fmt) {
+    const cf = fmt === st.format ? customFrame() : null, fs = cf && frameSlots(cf, fmt);
+    if (fs) return fs; // กรอบที่ออกแบบเอง: ใช้ช่องรูปที่ตรวจพบจากส่วนโปร่งใสของกรอบ
     const L = LAYOUT[fmt], r = [], pad = fmt === 'single' ? 36 : 22; // เว้นระยะจากแถบหัว/ท้าย ไม่ให้เส้นกรอบชนกัน
     if (fmt === 'single') { r.push({ x: L.m, y: L.head + pad, w: L.w - 2 * L.m, h: L.h - L.head - L.foot - 2 * pad }); return r; }
     const sw = L.w - 2 * L.m, sh = Math.floor((L.h - L.head - L.foot - 2 * pad - L.gap * (L.n - 1)) / L.n);
@@ -44,31 +46,61 @@
   const themeOf = function (id) { return PB.THEMES.filter(function (t) { return t.id === id; })[0] || PB.THEMES[0]; };
   const mk = function (w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
-  /* ===== กรอบที่ออกแบบเอง: ไฟล์ในโฟลเดอร์ frames/ ชื่อ <รูปแบบ>-<เลขที่>.png เช่น strip3-1.png ===== */
-  const FRAME_MAX = 6, frames = { strip2: [], strip3: [], strip4: [], single: [] };
-  let framesP = null;
-  function loadFrames() {
-    if (framesP) return framesP;
-    framesP = Promise.all(Object.keys(frames).map(function (fmt) {
-      const tries = [];
-      for (let i = 1; i <= FRAME_MAX; i++) tries.push(new Promise(function (res) {
-        const im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { res(null); }; im.src = 'frames/' + fmt + '-' + i + '.png';
-      }));
-      return Promise.all(tries).then(function (a) { frames[fmt] = a.filter(Boolean); });
+  /* ===== กรอบที่ออกแบบเอง: ไฟล์ในโฟลเดอร์ frames/ ชื่อ <รูปแบบ>-<เลขที่>.png เช่น strip3-1.png =====
+     ช่องรูปหาเองจากส่วนที่โปร่งใสของกรอบ (ช่องที่ไม่ติดขอบภาพ) ไม่ต้องตรงตำแหน่งที่กำหนดไว้ */
+  const FRAME_MAX = 6, frames = { strip2: [], strip3: [], strip4: [], single: [] }, framesP = {};
+  function detectWindows(im) {
+    try {
+      const w = im.naturalWidth, h = im.naturalHeight, N = w * h, c = mk(w, h), x = c.getContext('2d');
+      x.drawImage(im, 0, 0);
+      const d = x.getImageData(0, 0, w, h).data, lab = new Uint8Array(N), stack = new Int32Array(N), out = [];
+      for (let i = 0; i < N; i++) if (d[i * 4 + 3] < 128) lab[i] = 1;
+      for (let s0 = 0; s0 < N; s0++) {
+        if (lab[s0] !== 1) continue;
+        let sp = 0, x0 = w, y0 = h, x1 = -1, y1 = -1, area = 0, edge = false;
+        stack[sp++] = s0; lab[s0] = 2;
+        while (sp) {
+          const p = stack[--sp], px = p % w, py = (p - px) / w;
+          area++; if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
+          if (px === 0 || py === 0 || px === w - 1 || py === h - 1) edge = true;
+          if (px > 0 && lab[p - 1] === 1) { lab[p - 1] = 2; stack[sp++] = p - 1; }
+          if (px < w - 1 && lab[p + 1] === 1) { lab[p + 1] = 2; stack[sp++] = p + 1; }
+          if (py > 0 && lab[p - w] === 1) { lab[p - w] = 2; stack[sp++] = p - w; }
+          if (py < h - 1 && lab[p + w] === 1) { lab[p + w] = 2; stack[sp++] = p + w; }
+        }
+        if (!edge && area > N * 0.01) out.push({ x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 });
+      }
+      out.sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+      return out;
+    } catch (e) { return null; } // อ่านพิกเซลไม่ได้ (เช่น เปิดไฟล์ตรง ๆ ไม่ผ่านเว็บ)
+  }
+  function loadFrames(fmt) {
+    if (framesP[fmt]) return framesP[fmt];
+    const tries = [];
+    for (let i = 1; i <= FRAME_MAX; i++) tries.push(new Promise(function (res) {
+      const im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { res(null); }; im.src = 'frames/' + fmt + '-' + i + '.png';
     }));
-    return framesP;
+    framesP[fmt] = Promise.all(tries).then(function (a) {
+      frames[fmt] = a.filter(Boolean);
+      frames[fmt].forEach(function (im) { im._win = detectWindows(im); });
+    });
+    return framesP[fmt];
   }
   const customFrame = function () { const a = frames[st.format] || []; return a.length ? a[Math.min(st.frameIdx || 0, a.length - 1)] : null; };
-  function frameIssue(im, fmt) { // ตรวจขนาดไฟล์ และช่องรูปต้องโปร่งใส
-    const L = LAYOUT[fmt], sl = slotsOf(fmt);
-    if (im.naturalWidth !== L.w || im.naturalHeight !== L.h) return 'ขนาด ' + im.naturalWidth + '×' + im.naturalHeight + ' (ควร ' + L.w + '×' + L.h + ')';
-    try {
-      const c = mk(L.w, L.h), x = c.getContext('2d'); x.drawImage(im, 0, 0);
-      for (let i = 0; i < sl.length; i++) {
-        const r = sl[i];
-        if (x.getImageData(Math.round(r.x + r.w / 2), Math.round(r.y + r.h / 2), 1, 1).data[3] > 200) return 'ช่องรูปยังไม่โปร่งใส';
-      }
-    } catch (e) { /* ตรวจไม่ได้ ข้าม */ }
+  function frameSlots(im, fmt) { // ช่องรูปของกรอบนี้ (พิกัดบนภาพที่ประกอบ) หรือ null ถ้าตรวจไม่พบครบตามรูปแบบ
+    const L = LAYOUT[fmt], win = im._win;
+    if (!win || win.length !== L.n) return null;
+    const sx = L.w / im.naturalWidth, sy = L.h / im.naturalHeight, pad = 3; // ขยายออกเล็กน้อย ให้รูปซ้อนใต้ขอบกรอบ ไม่เหลือเส้นขาว
+    return win.map(function (r) {
+      const x0 = Math.max(0, Math.floor((r.x - pad) * sx)), y0 = Math.max(0, Math.floor((r.y - pad) * sy));
+      const x1 = Math.min(L.w, Math.ceil((r.x + r.w + pad) * sx)), y1 = Math.min(L.h, Math.ceil((r.y + r.h + pad) * sy));
+      return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    });
+  }
+  function frameIssue(im, fmt) { // เตือนเมื่อกรอบใช้งานไม่ได้ตามที่คาด
+    const L = LAYOUT[fmt];
+    if (Math.abs(im.naturalWidth / im.naturalHeight / (L.w / L.h) - 1) > 0.03) return 'สัดส่วนภาพไม่ตรง (ควร ' + L.w + '×' + L.h + ') ภาพจะบิด';
+    if (im._win && im._win.length !== L.n) return 'พบช่องรูป ' + im._win.length + ' ช่อง (ต้องมี ' + L.n + ' ช่อง และโปร่งใส)';
     return '';
   }
 
@@ -107,7 +139,11 @@
   function chooseFormat(fmt) { st.format = fmt; st.frameIdx = 0; show('s-theme'); }
 
   /* ================= 3 ธีม + ฉาก ================= */
-  function enterTheme() { loadFrames().then(renderTheme); }
+  function enterTheme() {
+    const f = st.format;
+    if (!framesP[f]) busy('กำลังโหลดกรอบภาพ…');
+    loadFrames(f).then(function () { unbusy(); if (curScreen === 's-theme') renderTheme(); });
+  }
   function renderTheme() {
     const cf = frames[st.format] || [], box = $('#themeCards'), title = document.querySelector('#s-theme h3');
     box.innerHTML = '';
@@ -121,7 +157,7 @@
         const p = document.createElement('img'); p.className = 'frameprev'; p.src = im.src; p.alt = '';
         b.appendChild(p); b.appendChild(document.createTextNode('กรอบ ' + (i + 1)));
         if (im._issue) { const w = document.createElement('small'); w.style.color = '#ffb36b'; w.textContent = '⚠ ' + im._issue; b.appendChild(w); }
-        b.onclick = function () { st.frameIdx = i; renderTheme(); };
+        b.onclick = function () { if (i !== st.frameIdx) st.shots = []; st.frameIdx = i; renderTheme(); }; // ช่องรูปแต่ละกรอบขนาดไม่เท่ากัน ต้องถ่ายใหม่
         box.appendChild(b);
       });
       document.documentElement.style.setProperty('--a', '#ff8a3d');
@@ -508,7 +544,8 @@
       return;
     }
     const url = st.final.toDataURL('image/jpeg', 0.95), pa = $('#printArea'); pa.innerHTML = '';
-    for (let i = 0; i < (st.format === 'single' ? 1 : 2); i++) { const im = new Image(); im.className = st.format === 'single' ? 'single' : 'strip'; im.src = url; pa.appendChild(im); }
+    const one = st.format === 'single' || st.format === 'strip2';
+    for (let i = 0; i < (one ? 1 : 2); i++) { const im = new Image(); im.className = st.format === 'single' ? 'single' : (one ? 'wide' : 'strip'); im.src = url; pa.appendChild(im); }
     await Promise.all(Array.from(pa.children).map(function (im) { return im.decode().catch(function () { /* ignore */ }); }));
     window.print();
   }
