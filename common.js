@@ -12,9 +12,22 @@
     if (!cfg || !cfg.apiKey || !cfg.projectId || typeof firebase === 'undefined') return false;
     try {
       if (!firebase.apps.length) firebase.initializeApp(cfg);
+      PB.initAppCheck();
       PB.db = firebase.firestore();
       return true;
     } catch (e) { console.warn('Firebase เริ่มต้นไม่สำเร็จ', e); PB.db = null; return false; }
+  };
+
+  /* App Check: ให้ Firebase รับเฉพาะคำขอที่มาจากเว็บของแอปจริง (ใช้ reCAPTCHA v3)
+     ใส่ site key ในไฟล์ appcheck-config.js ถ้าเว้นว่าง แอปทำงานเหมือนเดิมโดยไม่ใช้ App Check */
+  PB.appCheckOn = false;
+  PB.initAppCheck = function () {
+    const key = (window.PHOTOBOOTH_APPCHECK_SITE_KEY || '').trim();
+    if (!key || PB.appCheckOn) return PB.appCheckOn;
+    if (typeof firebase.appCheck !== 'function') { console.warn('โหลดไลบรารี App Check ไม่ได้'); return false; }
+    try { firebase.appCheck().activate(key, true); PB.appCheckOn = true; }
+    catch (e) { console.warn('เปิด App Check ไม่สำเร็จ', e); }
+    return PB.appCheckOn;
   };
 
   PB.expireTs = function () { return firebase.firestore.Timestamp.fromMillis(Date.now() + PB.TTL_MS); };
